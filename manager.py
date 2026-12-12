@@ -1,4 +1,5 @@
-# Del Río VBA Sync | 0.2.1 | 12-12-2026 | OpenAI ChatGPT
+# Del Río VBA Sync | 0.3 | 12-12-2026 | OpenAI ChatGPT
+import backup
 import audit
 import os, re, hashlib, shutil, tempfile, difflib, json
 from pathlib import Path
@@ -92,7 +93,7 @@ def publish(p,c,h,hc):
 
 class Manager:
     def __init__(self,root):
-        root.title('Del Río VBA Sync  ·  0.2.1')
+        root.title('Del Río VBA Sync  ·  0.3')
         root.geometry('850x610')
         root.configure(bg='#102840')
         ico=Path(__file__).with_name('sync.ico')
@@ -108,7 +109,7 @@ class Manager:
             ttk.Button(row,text=label,command=lambda f=fn:self.run(f)).pack(side='left',padx=3)
         extra=ttk.Frame(root,padding=8)
         extra.pack(fill='x',padx=20)
-        for label,fn in [('Mapa y auditoría',self.mapView),('Notas a Obsidian',self.vault),('GitHub privado',self.github)]:
+        for label,fn in [('Respaldar ambos',self.backupBoth),('Mapa y auditoría',self.mapView),('Notas a Obsidian',self.vault),('GitHub privado',self.github)]:
             ttk.Button(extra,text=label,command=lambda f=fn:self.run(f)).pack(side='left',padx=4)
         ttk.Button(extra,text='Guía rápida',command=lambda:os.startfile(str(Path(__file__).with_name('Guia.md')))).pack(side='right')
         from tkinter.scrolledtext import ScrolledText
@@ -161,6 +162,31 @@ class Manager:
             self.log('\n'.join(difflib.unified_diff(self.base[k].splitlines(),data[k].splitlines(),k,k,lineterm='')))
         self.log(f'{len(changes)} componentes modificados.')
         return data,changes
+    def backupBoth(self):
+        from tkinter.simpledialog import askstring
+        prefs=Path.home()/'.delrio-sync.json'
+        settings=json.loads(prefs.read_text(encoding='utf8')) if prefs.exists() else {}
+        key=str(self.p)
+        name=askstring('Proyecto estable','Usa el mismo nombre para todas las revisiones (ej. Muros)',initialvalue=settings.get(key,backup.slug(self.p.stem)))
+        if not name:
+            return
+        root=settings.get('folder')
+        if not root or not Path(root).is_dir() or not messagebox.askyesno('Destino de Obsidian','¿Usar esta carpeta base? Pulsa No para elegir otra.\n'+root):
+            root=filedialog.askdirectory(title='Carpeta base dentro de tu bóveda, por ejemplo 05_Proyectos')
+            if not root:
+                return
+        path=Path(root).resolve()
+        require(any((f/'.obsidian').is_dir() for f in [path,*path.parents]) and '.obsidian' not in path.parts,'Selecciona una carpeta dentro de la bóveda.')
+        require(digest(self.p)==self.h,'El libro cambió. Exporta de nuevo.')
+        def approve(message):
+            if not messagebox.askyesno('Respaldar el código del libro exportado',message,default='no'):
+                return False
+            settings.update({key:name,'folder':str(path)})
+            prefs.write_text(json.dumps(settings),encoding='utf8')
+            return True
+        require(self.diff()[0]==self.base,'Hay código externo sin publicar. Exporta el libro aprobado antes de respaldar.')
+        backup.sync(self.base,path,name,approve,self.log)
+
     def mapView(self):
         import webbrowser
         data,_=self.diff()
