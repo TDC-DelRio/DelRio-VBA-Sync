@@ -95,15 +95,18 @@ def push(data,repo,confirm):
         if r.returncode:
             raise ValueError(r.stderr or 'Falló Git o gh')
         return r.stdout.strip()
+    login=run('gh','api','--hostname','github.com','user','--jq','.login')
+    if repo.split('/')[0].lower()!=login.lower():
+        raise ValueError(f'Cuenta activa de GitHub: {login}. Selecciona un repositorio propio o cambia de cuenta con gh auth switch.')
     meta=json.loads(run('gh','api','--hostname','github.com','repos/'+repo))
     if meta.get('visibility')!='private' or meta['full_name'].lower()!=repo.lower():
         raise ValueError('Se requiere un repositorio privado existente.')
     branch='vba-sync/'+stampId()
-    if not confirm(f'¿Enviar {len(data)} archivos .vba a github.com/{repo} en la rama nueva {branch}? Revisa antes posibles secretos.'):
+    if not confirm(f'Cuenta activa: {login}. ¿Enviar {len(data)} archivos .vba a github.com/{repo} en la rama nueva {branch}? Revisa antes posibles secretos.'):
         return None
     with tempfile.TemporaryDirectory() as folder:
         def git(*args):
-            return run('git',*args,cwd=folder)
+            return run('git','-c','credential.helper=','-c','credential.helper=!gh auth git-credential',*args,cwd=folder)
         git('init')
         git('remote','add','origin','https://github.com/'+repo+'.git')
         git('fetch','--depth=1','origin',meta['default_branch'])

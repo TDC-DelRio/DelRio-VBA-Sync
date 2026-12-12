@@ -1,4 +1,4 @@
-# Del Río VBA Sync | 0.2 | 12-12-2026 | OpenAI ChatGPT
+# Del Río VBA Sync | 0.2.1 | 12-12-2026 | OpenAI ChatGPT
 import audit
 import os, re, hashlib, shutil, tempfile, difflib, json
 from pathlib import Path
@@ -92,7 +92,7 @@ def publish(p,c,h,hc):
 
 class Manager:
     def __init__(self,root):
-        root.title('Del Río VBA Sync  ·  0.2')
+        root.title('Del Río VBA Sync  ·  0.2.1')
         root.geometry('850x610')
         root.configure(bg='#102840')
         ico=Path(__file__).with_name('sync.ico')
@@ -175,8 +175,13 @@ class Manager:
             return
         root=Path(folder)
         require((root/'.obsidian').is_dir(),'Selecciona la carpeta que contiene .obsidian.')
+        selected=filedialog.askdirectory(title='Selecciona una carpeta dentro de tu bóveda para las notas',initialdir=str(root))
+        if not selected:
+            return
+        dest=Path(selected).resolve()
+        require(dest.is_relative_to(root.resolve()) and '.obsidian' not in dest.relative_to(root.resolve()).parts,'Elige una carpeta de contenido de tu bóveda.')
         data,_=self.diff()
-        out=root/'04_Biblioteca'/'01_VBA'/(self.p.stem+'_'+stamp())
+        out=dest/(self.p.stem+'_'+stamp())
         if messagebox.askyesno('Exportar notas',f'¿Copiar el código de las rutinas como notas en {out}? Comprueba los permisos de la bóveda.'):
             with tempfile.TemporaryDirectory() as tmp:
                 folder=Path(tmp)/out.name
@@ -188,7 +193,7 @@ class Manager:
 
     def github(self):
         from tkinter.simpledialog import askstring
-        repo=askstring('GitHub privado','Propietario/repositorio del libro VBA')
+        repo=askstring('GitHub privado','Tu usuario/repositorio privado. Usa gh auth login en tu equipo o gh auth switch para cambiar de cuenta.')
         if repo:
             url=audit.push(self.diff()[0],repo.strip(),lambda msg:messagebox.askyesno('Confirmar envío',msg,default='no'))
             if url:
