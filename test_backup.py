@@ -41,6 +41,13 @@ def test_backup():
             except ValueError as e: assert 'manual' in str(e)
             else: raise AssertionError
             assert head()==h and note.read_text()=='manual'
+            import vault
+            (base/'.obsidian').mkdir()
+            cfg=dict(root=str(base),folders=vault.DEFAULT,shared=True)
+            structure=vault.prepare(cfg,'Muros',data,{'Modulo':1})
+            b.sync(data,base,'Muros',lambda m: True,print,structure)
+            assert (base/'05_Proyectos'/'Muros'/'00_General'/'Muros--Indice.md').exists()
+            assert head()==h
             api['visibility']='public'
             try: go()
             except ValueError as e: assert 'público' in str(e)

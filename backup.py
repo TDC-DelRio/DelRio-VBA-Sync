@@ -74,7 +74,7 @@ def run(*args,cwd=None,missing=False):
         raise ValueError(result.stderr or 'Comprueba Git, gh y la cuenta activa.')
     return result.stdout.strip()
 
-def sync(data,root,name,confirm,log):
+def sync(data,root,name,confirm,log,structured=None):
     if slug(name)!=name or not name or re.fullmatch('(?i)con|prn|aux|nul|com[0-9]|lpt[0-9]',name):
         raise ValueError('Nombre de proyecto inválido. Usa letras ASCII, números, guiones y guion bajo.')
     if not data or not any(c.strip() for c in data.values()):
@@ -90,10 +90,14 @@ def sync(data,root,name,confirm,log):
             raise ValueError('Repositorio público o propietario diferente. Operación detenida.')
         return meta
     meta=check()
-    dest=root.resolve()/name/'VBA-Sync'
-    md=notes(data,name,repo)
-    local,retired=plan(dest,md,repo)
-    if not confirm(f"Cuenta: {user}\nGitHub: {'Actualizar' if meta else 'Crear privado'} {repo}\nObsidian: {dest}\n{len(data)} módulos completos. {len(retired)} notas retiradas se conservan.\n¿Respaldar? Revisa primero si el código contiene secretos."):
+    if structured:
+        dest,saveNotes=structured
+        retired=[]
+    else:
+        dest=root.resolve()/name/'VBA-Sync'
+        md=notes(data,name,repo)
+        local,retired=plan(dest,md,repo)
+    if not confirm(f"Cuenta: {user}\nGitHub: {'Actualizar' if meta else 'Crear privado'} {repo}\nObsidian: {dest}\n{len(data)} módulos completos. Se conservan notas retiradas.\n¿Respaldar? Revisa primero si el código contiene secretos."):
         return
     if not meta:
         api('user/repos','-f','name='+name,'-F','private=true','-F','auto_init=true')
@@ -122,6 +126,10 @@ def sync(data,root,name,confirm,log):
         log('GitHub '+('actualizado' if changes else 'sin cambios')+' · https://github.com/'+repo)
         if obsolete:
             log('Módulos retirados conservados: '+', '.join(obsolete))
+    if structured:
+        saveNotes()
+        log('Obsidian · '+dest)
+        return
     if plan(dest,md,repo)[0]!=local:
         raise ValueError('Obsidian cambió durante el envío. Reintenta.')
     apply(dest,local)

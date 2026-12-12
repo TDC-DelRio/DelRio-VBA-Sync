@@ -1,4 +1,5 @@
-# Del Río VBA Sync | 0.3 | 12-12-2026 | OpenAI ChatGPT
+# Del Río VBA Sync | 0.4 | 12-12-2026 | OpenAI ChatGPT
+import vault
 import backup
 import audit
 import os, re, hashlib, shutil, tempfile, difflib, json
@@ -93,8 +94,8 @@ def publish(p,c,h,hc):
 
 class Manager:
     def __init__(self,root):
-        root.title('Del Río VBA Sync  ·  0.3')
-        root.geometry('850x610')
+        root.title('Del Río VBA Sync  ·  0.4')
+        root.geometry('980x650')
         root.configure(bg='#102840')
         ico=Path(__file__).with_name('sync.ico')
         if ico.exists():
@@ -111,10 +112,12 @@ class Manager:
         extra.pack(fill='x',padx=20)
         for label,fn in [('Respaldar ambos',self.backupBoth),('Mapa y auditoría',self.mapView),('Notas a Obsidian',self.vault),('GitHub privado',self.github)]:
             ttk.Button(extra,text=label,command=lambda f=fn:self.run(f)).pack(side='left',padx=4)
+        ttk.Button(extra,text='Configurar bóveda',command=lambda:self.run(self.configureVault)).pack(side='left')
         ttk.Button(extra,text='Guía rápida',command=lambda:os.startfile(str(Path(__file__).with_name('Guia.md')))).pack(side='right')
         from tkinter.scrolledtext import ScrolledText
         self.out=ScrolledText(root,font=('Consolas',10),wrap='word',padx=14,pady=14)
         self.out.pack(fill='both',expand=True,padx=20,pady=18)
+        self.root=root
         self.p=None
         self.log('Selecciona un .xlsm local de confianza y cerrado. Mantén abierta esta ventana durante el ciclo de trabajo.\nEdita únicamente Codigo. Prueba la copia y ciérrala sin guardar antes de publicar.')
     def log(self,msg):
@@ -122,7 +125,7 @@ class Manager:
         self.out.see('end')
     def run(self,f):
         try:
-            require(self.p or f==self.export,'Primero exporta un libro.')
+            require(self.p or f in (self.export,self.configureVault),'Primero exporta un libro.')
             f()
         except Exception as e:
             messagebox.showerror('Operación detenida',str(e))
@@ -149,6 +152,7 @@ class Manager:
                 (src/(k+'.vba')).write_text(base[k],encoding='utf8')
         (d/'Proyecto.json').write_text(json.dumps(dict(libro=p.name,sha256=h,tipos=types),indent=2),encoding='utf8')
         index(base,d/'Notas')
+        self.types=types
         self.p,self.h,self.src,self.base,self.c=p,h,src,base,None
         self.log(f'{p}\n{len(base)} componentes exportados en {d}')
         self.folder()
@@ -162,7 +166,13 @@ class Manager:
             self.log('\n'.join(difflib.unified_diff(self.base[k].splitlines(),data[k].splitlines(),k,k,lineterm='')))
         self.log(f'{len(changes)} componentes modificados.')
         return data,changes
-    def backupBoth(self):
+    def configureVault(self):
+        cfg=vault.configure(self.root)
+        if cfg:
+            self.log('Configuración guardada: '+cfg['root'])
+        return cfg
+
+    def backupBoth(self,localOnly=False):
         from tkinter.simpledialog import askstring
         prefs=Path.home()/'.delrio-sync.json'
         settings=json.loads(prefs.read_text(encoding='utf8')) if prefs.exists() else {}
@@ -170,13 +180,10 @@ class Manager:
         name=askstring('Proyecto estable','Usa el mismo nombre para todas las revisiones (ej. Muros)',initialvalue=settings.get(key,backup.slug(self.p.stem)))
         if not name:
             return
-        root=settings.get('folder')
-        if not root or not Path(root).is_dir() or not messagebox.askyesno('Destino de Obsidian','¿Usar esta carpeta base? Pulsa No para elegir otra.\n'+root):
-            root=filedialog.askdirectory(title='Carpeta base dentro de tu bóveda, por ejemplo 05_Proyectos')
-            if not root:
-                return
-        path=Path(root).resolve()
-        require(any((f/'.obsidian').is_dir() for f in [path,*path.parents]) and '.obsidian' not in path.parts,'Selecciona una carpeta dentro de la bóveda.')
+        cfg=json.loads(vault.PREFS.read_text(encoding='utf8')) if vault.PREFS.exists() else self.configureVault()
+        if not cfg:
+            return
+        path=vault.validate(cfg)/cfg['folders'][0]
         require(digest(self.p)==self.h,'El libro cambió. Exporta de nuevo.')
         def approve(message):
             if not messagebox.askyesno('Respaldar el código del libro exportado',message,default='no'):
@@ -185,7 +192,14 @@ class Manager:
             prefs.write_text(json.dumps(settings),encoding='utf8')
             return True
         require(self.diff()[0]==self.base,'Hay código externo sin publicar. Exporta el libro aprobado antes de respaldar.')
-        backup.sync(self.base,path,name,approve,self.log)
+        structured=vault.prepare(cfg,name,self.base,self.types)
+        if localOnly:
+            summary,write=structured
+            if approve('Actualizar solo Obsidian?\n'+summary):
+                write()
+                self.log(summary)
+        else:
+            backup.sync(self.base,path,name,approve,self.log,structured)
 
     def mapView(self):
         import webbrowser
@@ -196,26 +210,7 @@ class Manager:
         webbrowser.open((out/'Mapa.html').as_uri())
 
     def vault(self):
-        folder=filedialog.askdirectory(title='Selecciona la raíz de tu bóveda Obsidian')
-        if not folder:
-            return
-        root=Path(folder)
-        require((root/'.obsidian').is_dir(),'Selecciona la carpeta que contiene .obsidian.')
-        selected=filedialog.askdirectory(title='Selecciona una carpeta dentro de tu bóveda para las notas',initialdir=str(root))
-        if not selected:
-            return
-        dest=Path(selected).resolve()
-        require(dest.is_relative_to(root.resolve()) and '.obsidian' not in dest.relative_to(root.resolve()).parts,'Elige una carpeta de contenido de tu bóveda.')
-        data,_=self.diff()
-        out=dest/(self.p.stem+'_'+stamp())
-        if messagebox.askyesno('Exportar notas',f'¿Copiar el código de las rutinas como notas en {out}? Comprueba los permisos de la bóveda.'):
-            with tempfile.TemporaryDirectory() as tmp:
-                folder=Path(tmp)/out.name
-                audit.report(data,folder)
-                out.mkdir(parents=True)
-                for f in folder.glob('*.md'):
-                    copyNew(f,out/f.name)
-            self.log(out)
+        self.backupBoth(True)
 
     def github(self):
         from tkinter.simpledialog import askstring
