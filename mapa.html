@@ -1,0 +1,28 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Del Río · Mapa VBA</title>
+<style>
+body{margin:0;background:#edf3f7;color:#102840;font:16px system-ui}header{background:#102840;color:white;padding:24px 5%}b{color:#63ead4}main{margin:24px 5%}input,button,select{font:inherit;padding:10px;border:1px solid #adc4d3;border-radius:7px;background:white;max-width:100%}button{cursor:pointer;color:#065d55}button:hover{background:#d3f7ef}section{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center;margin:20px 0}article{display:grid;gap:6px;text-align:center;min-width:0}strong{background:#08746e;color:white;padding:15px;border-radius:10px;overflow-wrap:anywhere}pre{background:#102840;color:#e4faf7;padding:18px;overflow:auto;border-radius:10px}#alerts{color:#9b3d05}p{white-space:pre-wrap}small{display:block;margin-top:8px}button{overflow-wrap:anywhere}@media(max-width:720px){section{grid-template-columns:1fr}}
+</style>
+<header><b>DEL RÍO</b>　 VBA Sync　 /　 Mapa de rutinas <small>Relaciones estimadas por nombre. Verifica los avisos en Excel.</small></header>
+<main><input id="q" placeholder="Rutina, celda o código"> <label><input type="checkbox" id="only"> Con avisos</label> <select id="pick"></select>
+<section><article id="refs"></article><strong id="center"></strong><article id="calls"></article></section>
+<p id="alerts"></p><p id="cells"></p><button id="copy">Copiar contexto para IA</button> <span id="statusText"></span><pre id="code"></pre></main>
+<script>
+const data=/*DATA*/,el=id=>document.getElementById(id);
+let context='';
+function show(k){
+ const n=data[k];el('center').textContent=k||'Sin resultados';
+ for(const id of ['refs','calls']){
+ const a=el(id);a.textContent=id==='refs'?'Invocadores →':'→ Destinos';
+ for(const x of n?.[id]||[]){let b=document.createElement('button');b.textContent=x;b.onclick=()=>{el('q').value='';el('only').checked=false;filter();el('pick').value=x;show(x)};a.append(b)}
+ }
+ for(const id of ['alerts','cells'])el(id).textContent=n?.[id].join('\n')||'';
+ el('code').textContent=n?.code||'';el('copy').disabled=!n;el('statusText').textContent='';
+ context=n?[k,...n.alerts,...n.cells,n.code,...new Set([...n.refs,...n.calls].map(x=>x+'\n'+data[x].code))].join('\n'):'';
+}
+function filter(){
+ const s=el('pick');s.replaceChildren();
+ for(const [k,n] of Object.entries(data))if((k+n.code).toLowerCase().includes(el('q').value.toLowerCase())&&(!el('only').checked||n.alerts.length))s.add(new Option(k+' · '+n.alerts.length+' avisos',k));show(s.value)
+}
+el('q').oninput=filter;el('only').onchange=filter;el('pick').onchange=e=>show(e.target.value);
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(context);el('statusText').textContent='Copiado'}catch{el('code').textContent=context;el('statusText').textContent='Selecciona el texto de abajo y pulsa Ctrl+C'}};filter()
+</script></html>

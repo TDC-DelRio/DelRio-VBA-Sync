@@ -1,4 +1,4 @@
-# Del Río VBA Sync 0.1 · piloto Windows
+# Del Río VBA Sync 0.2 · piloto Windows
 
 Extrae la carpeta completa en una ubicación local permanente. Requiere Python 3.11 o 3.12 con lanzador py y Tk, Internet para instalar pywin32 y Excel de escritorio. Ejecuta Instalar.cmd. El acceso directo depende de esta carpeta.
 
@@ -6,6 +6,11 @@ En Excel, Archivo > Opciones > Centro de confianza > Configuración del Centro d
 
 1. Empieza con una copia local desechable de Muros, cerrada. Mantén abierta la aplicación. Exportar crea una carpeta con fecha junto al libro.
 2. Para la IA usa esta instrucción: «Consulta Notas/Indice.md y las fichas vinculadas al problema. Verifica las relaciones en Codigo. Edita solo los .vba existentes en UTF-8, conserva nombres y declaraciones y explica las pruebas». Originales guarda exportaciones nativas, incluidos recursos de formularios si existen. No compartas archivos con secretos.
-3. Compara, elige un sufijo libre y crea la prueba. Se sustituye el texto completo de cada componente cambiado dentro de una copia. Se vuelve a leer el código guardado. No se editan diseños ni se crean componentes. Excel puede normalizar el texto y detener la verificación. Revisa atributos ocultos, atajos y eventos, que podrían cambiar. Las notas son instantáneas con enlaces por coincidencia de nombres, no trazas de ejecución. Se pueden copiar a la carpeta Biblioteca VBA de tu bóveda actual, separadas por proyecto. No hay sincronización automática con Obsidian.
+3. Compara, elige un sufijo libre y crea la prueba. Se sustituye el texto completo de cada componente cambiado dentro de una copia. Se vuelve a leer el código guardado. No se editan diseños ni se crean componentes. Excel puede normalizar el texto y detener la verificación. Revisa atributos ocultos, atajos y eventos, que podrían cambiar. Las notas son instantáneas con enlaces por coincidencia de nombres, no trazas de ejecución. Se pueden copiar a la carpeta Biblioteca VBA de tu bóveda actual, separadas por proyecto. El botón Notas a Obsidian genera una instantánea nueva bajo 04_Biblioteca/01_VBA.
 4. Abre la prueba. En Alt+F11 usa Depuración > Compilar proyecto VBA. Comprueba formularios, eventos de Diseño, datos y fórmulas frente al original. Prueba cualquier integración externa con modelos de ensayo. Cierra sin guardar. Si cambian los bytes se bloquea la publicación. Para iterar usa otro sufijo.
 5. Publicar pide confirmación, conserva un respaldo fechado y sustituye el libro entero. Si deseas hacerlo manualmente conserva la copia y omite Publicar. Al cerrar la aplicación termina la sesión. Para revertir, cierra Excel, renombra el libro actual y copia el respaldo con el nombre inicial.
+
+## Novedades 0.2
+Consulta Guia.md. Mapa y auditoría abre un HTML local, sin enviar el proyecto a internet. Busca una rutina o una celda y pulsa sus vecinos para navegar. El contexto incluye código de los vecinos directos. El análisis por nombres puede confundir variables, llamadas externas y homónimos, y omitir referencias indirectas, líneas continuadas, direcciones calculadas y llamadas implícitas. No ejecuta ni compila VBA. Compara diferencias de texto respecto a la exportación de la sesión.
+
+Notas a Obsidian genera fichas por procedimiento con enlaces estimados. No incluye todas las declaraciones de módulo. GitHub privado requiere Git y GitHub CLI configurados en Windows, gh auth login y gh auth setup-git, identidad Git y repositorio privado inicializado. Envía los .vba de la carpeta Codigo a una nueva rama tras confirmar. No sube el libro, controles, recursos ni las notas. Revisa secretos antes de compartir. No equivale a un respaldo completo del libro. Si falta Git o gh puedes usar las demás funciones.

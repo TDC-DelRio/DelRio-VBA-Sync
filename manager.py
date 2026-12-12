@@ -1,4 +1,5 @@
-# Del Río VBA Sync | 0.1 | 12-12-2026 | OpenAI ChatGPT
+# Del Río VBA Sync | 0.2 | 12-12-2026 | OpenAI ChatGPT
+import audit
 import os, re, hashlib, shutil, tempfile, difflib, json
 from pathlib import Path
 from datetime import datetime
@@ -91,7 +92,7 @@ def publish(p,c,h,hc):
 
 class Manager:
     def __init__(self,root):
-        root.title('Del Río VBA Sync  ·  0.1')
+        root.title('Del Río VBA Sync  ·  0.2')
         root.geometry('850x610')
         root.configure(bg='#102840')
         ico=Path(__file__).with_name('sync.ico')
@@ -105,6 +106,11 @@ class Manager:
         ttk.Entry(row,textvariable=self.s,width=18).pack(side='left',padx=6)
         for label,fn in [('1  Exportar',self.export),('Carpeta',self.folder),('2  Comparar',self.diff),('3  Crear prueba',self.build),('4  Publicar',self.release)]:
             ttk.Button(row,text=label,command=lambda f=fn:self.run(f)).pack(side='left',padx=3)
+        extra=ttk.Frame(root,padding=8)
+        extra.pack(fill='x',padx=20)
+        for label,fn in [('Mapa y auditoría',self.mapView),('Notas a Obsidian',self.vault),('GitHub privado',self.github)]:
+            ttk.Button(extra,text=label,command=lambda f=fn:self.run(f)).pack(side='left',padx=4)
+        ttk.Button(extra,text='Guía rápida',command=lambda:os.startfile(str(Path(__file__).with_name('Guia.md')))).pack(side='right')
         from tkinter.scrolledtext import ScrolledText
         self.out=ScrolledText(root,font=('Consolas',10),wrap='word',padx=14,pady=14)
         self.out.pack(fill='both',expand=True,padx=20,pady=18)
@@ -155,6 +161,39 @@ class Manager:
             self.log('\n'.join(difflib.unified_diff(self.base[k].splitlines(),data[k].splitlines(),k,k,lineterm='')))
         self.log(f'{len(changes)} componentes modificados.')
         return data,changes
+    def mapView(self):
+        import webbrowser
+        data,_=self.diff()
+        out=self.src.parent/('Mapa_'+stamp())
+        total,count=audit.report(data,out)
+        self.log(f'{total} rutinas · {count} avisos. {out}')
+        webbrowser.open((out/'Mapa.html').as_uri())
+
+    def vault(self):
+        folder=filedialog.askdirectory(title='Selecciona la raíz de tu bóveda Obsidian')
+        if not folder:
+            return
+        root=Path(folder)
+        require((root/'.obsidian').is_dir(),'Selecciona la carpeta que contiene .obsidian.')
+        data,_=self.diff()
+        out=root/'04_Biblioteca'/'01_VBA'/(self.p.stem+'_'+stamp())
+        if messagebox.askyesno('Exportar notas',f'¿Copiar el código de las rutinas como notas en {out}? Comprueba los permisos de la bóveda.'):
+            with tempfile.TemporaryDirectory() as tmp:
+                folder=Path(tmp)/out.name
+                audit.report(data,folder)
+                out.mkdir(parents=True)
+                for f in folder.glob('*.md'):
+                    copyNew(f,out/f.name)
+            self.log(out)
+
+    def github(self):
+        from tkinter.simpledialog import askstring
+        repo=askstring('GitHub privado','Propietario/repositorio del libro VBA')
+        if repo:
+            url=audit.push(self.diff()[0],repo.strip(),lambda msg:messagebox.askyesno('Confirmar envío',msg,default='no'))
+            if url:
+                self.log(url)
+
     def build(self):
         data,changes=self.diff()
         require(changes,'No hay cambios.')
