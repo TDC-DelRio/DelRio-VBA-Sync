@@ -1,5 +1,9 @@
 # Del Río VBA Sync
 
+## Carpeta del proyecto en Obsidian · 0.5.2
+
+Escribe un nombre estable para la herramienta. En **Destino en Obsidian**, pulsa **Buscar carpeta…** y elige la carpeta final, incluso si está dentro de varias subcarpetas. También puedes aceptar la ruta sugerida para un proyecto nuevo. Tras guardar, la aplicación recuerda esa carpeta para futuras revisiones con el mismo nombre. La configuración de la bóveda sigue apuntando a su raíz.
+
 ## Novedades de la 0.5.1
 
 La ventana ordena las acciones en tres pestañas. Cada botón incluye una descripción visible. El estado indica la etapa en curso, con porcentaje y saldo por componentes de VBA o libros leídos cuando se conoce el total. Durante el inventario de un libro se identifica la hoja o el gráfico en curso. La apertura en Excel y el envío a GitHub muestran su etapa, ya que esas operaciones pueden tardar sin informar su avance interno.

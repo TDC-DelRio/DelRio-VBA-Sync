@@ -1,4 +1,4 @@
-# Del Río VBA Sync | 0.5.1 | 13-12-2026 | OpenAI ChatGPT
+# Del Río VBA Sync | 0.5.2 | 13-12-2026 | OpenAI ChatGPT
 import vault, inventory, history, tracing
 import backup
 import audit
@@ -94,7 +94,7 @@ def publish(p,c,h,hc):
 
 class Manager:
     def __init__(self,root):
-        root.title('Del Río VBA Sync  ·  0.5.1')
+        root.title('Del Río VBA Sync  ·  0.5.2')
         root.geometry('980x650')
         root.configure(bg='#102840')
         ico=Path(__file__).with_name('sync.ico')
@@ -244,6 +244,9 @@ class Manager:
         cfg=json.loads(vault.PREFS.read_text(encoding='utf8')) if vault.PREFS.exists() else self.configureVault()
         if not cfg:return
         root=vault.validate(cfg)/cfg['folders'][0]
+        destination = vault.chooseDestination(self.root, cfg, name)
+        if destination is None:
+            return
         w=tk.Toplevel(self.root)
         w.title('Revisiones · '+name)
         w.grab_set()
@@ -292,16 +295,17 @@ class Manager:
             batch.append((rev,history.files(data,out)))
         self.progress('Libros leídos. Generando mapa y preparando Obsidian…')
         inventory.flow(data,info,out)
-        structured=vault.prepare(cfg,name,data,types)
+        structured=vault.prepare(cfg,name,data,types,destination)
         summary,save=structured
-        dest=root/name/cfg['folders'][9]/'Importaciones'
+        dest=destination/cfg['folders'][9]/'Importaciones'
         def persist(repo):
             self.progress('GitHub procesado. Actualizando Obsidian…')
             recordsMd={name+'--Rev-'+r+'.md':(f'# {name} · {r}\n\n[GitHub](https://github.com/{repo}/tree/vba-rev-{r})\n\n'+v).encode() for r,v in records.items()}
             changes,_=backup.plan(dest,recordsMd,repo)
             backup.apply(dest,changes)
             save()
-            self.saveInventory(cfg,name,out)
+            self.saveInventory(name,out,destination)
+            vault.rememberDestination(cfg,name,destination)
         def confirm(msg):
             approved = messagebox.askyesno('Importar historial',f'{len(batch)} versiones. Vigente en Obsidian: {rev}. Revisa los inventarios locales en {folder}.\n'+msg,default='no')
             self.progress('Guardando historial en GitHub…' if approved else 'Envío cancelado. Inventarios conservados.')
@@ -312,8 +316,8 @@ class Manager:
         if not self.status.get().startswith('Envío cancelado'):
             self.progress('Historial guardado en GitHub y Obsidian', 1, 1)
 
-    def saveInventory(self,cfg,name,out):
-        folder=vault.validate(cfg)/cfg['folders'][0]/name/'Inventario'
+    def saveInventory(self,name,out,destination):
+        folder=destination/'Inventario'
         files=history.files({},out)
         changes,_=backup.plan(folder,files,'inventory/'+name)
         backup.apply(folder,changes)
@@ -394,14 +398,18 @@ class Manager:
             settings.update({key:name,'folder':str(path)})
             prefs.write_text(json.dumps(settings),encoding='utf8')
             return True
+        destination = vault.chooseDestination(self.root, cfg, name)
+        if destination is None:
+            return
         require(self.diff()[0]==self.base,'Hay código externo sin publicar. Exporta el libro aprobado antes de respaldar.')
-        structured=vault.prepare(cfg,name,self.base,self.types)
+        structured=vault.prepare(cfg,name,self.base,self.types,destination)
         summary,baseWrite=structured
         out=self.src.parent/'Inventario'
         def writeAll():
             self.progress('Actualizando las notas y el inventario en Obsidian…')
             baseWrite()
-            self.saveInventory(cfg,name,out)
+            self.saveInventory(name,out,destination)
+            vault.rememberDestination(cfg,name,destination)
             self.progress('Respaldo completado', 1, 1)
         structured=(summary+' · incluye inventario, fórmulas, controles y gráficos',writeAll)
         if localOnly:

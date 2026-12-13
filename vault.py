@@ -50,6 +50,7 @@ def configure(parent):
     def save():
         try:
             cfg=dict(root=str(root),folders=[f.get().strip() for f in fields],shared=shared.get())
+            cfg['destinations'] = old.get('destinations', {})
             validate(cfg)
             PREFS.write_text(json.dumps(cfg),encoding='utf8')
             result.append(cfg)
@@ -64,12 +65,71 @@ def configure(parent):
 def hashes(obj):
     return hashlib.sha256(json.dumps(obj,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
-def prepare(cfg,name,data,types):
-    root=validate(cfg)
-    if not name or backup.slug(name)!=name or re.fullmatch('(?i)con|prn|aux|nul|com[1-9]|lpt[1-9]',name):
+def projectDestination(cfg, name, selected=None):
+    root = validate(cfg)
+    if not name or backup.slug(name) != name or re.fullmatch(
+        r'(?i)con|prn|aux|nul|com[1-9]|lpt[1-9]', name
+    ):
         raise ValueError('Usa un nombre estable sencillo, por ejemplo Muros.')
-    projects,library,*dirs=cfg['folders']
-    dest=root/projects/name
+    saved = cfg.get('destinations', {}).get(name.casefold())
+    path = Path(selected) if selected is not None else root / (saved or Path(cfg['folders'][0]) / name)
+    destination = path.resolve()
+    if not destination.is_relative_to(root) or destination == root:
+        raise ValueError('Selecciona una carpeta dentro de la bóveda.')
+    relative = destination.relative_to(root)
+    if any(part.casefold() == '.obsidian' for part in relative.parts) or path.absolute() != destination:
+        raise ValueError('Selecciona una carpeta de contenido sin redirecciones.')
+    if destination.exists() and not destination.is_dir():
+        raise ValueError('El destino debe ser una carpeta.')
+    return destination
+
+
+def chooseDestination(parent, cfg, name):
+    from tkinter import StringVar, filedialog, messagebox, simpledialog, ttk
+
+    suggested = projectDestination(cfg, name)
+
+    class DestinationDialog(simpledialog.Dialog):
+        def body(self, master):
+            self.path = StringVar(master, value=str(suggested))
+            ttk.Label(master, text=f'Carpeta exacta para {name}').pack(anchor='w')
+            ttk.Label(master, textvariable=self.path, wraplength=530).pack(anchor='w', pady=8)
+            ttk.Label(master, text='Puedes usar esta ruta o elegir una carpeta existente.').pack(anchor='w')
+            browse = ttk.Button(master, text='Buscar carpeta…', command=self.browse)
+            browse.pack(anchor='w', pady=8)
+            return browse
+
+        def browse(self):
+            current = Path(self.path.get())
+            initial = next(path for path in (current, *current.parents) if path.is_dir())
+            selected = filedialog.askdirectory(parent=self, initialdir=str(initial), mustexist=True,
+                                               title='Elige la carpeta exacta del proyecto')
+            if selected:
+                self.path.set(selected)
+
+        def validate(self):
+            try:
+                self.result = projectDestination(cfg, name, self.path.get())
+                return True
+            except ValueError as exc:
+                messagebox.showerror('Destino en Obsidian', str(exc), parent=self)
+                return False
+
+    return DestinationDialog(parent, title='Destino en Obsidian').result
+
+
+def rememberDestination(cfg, name, destination):
+    root = validate(cfg)
+    cfg.setdefault('destinations', {})[name.casefold()] = projectDestination(
+        cfg, name, destination
+    ).relative_to(root).as_posix()
+    PREFS.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf8')
+
+
+def prepare(cfg, name, data, types, destination=None):
+    root = validate(cfg)
+    dest = projectDestination(cfg, name, destination)
+    _, library, *dirs = cfg['folders']
     lib=root/library/'VBA-Sync'
     sets=[{} for _ in dirs]
     def put(i,title,text):
