@@ -1,5 +1,10 @@
 # Del Río VBA Sync 0.5 · Guía rápida
 
+## Novedades de la 0.5.1
+
+La ventana ordena las acciones en tres pestañas. Cada botón incluye una descripción visible. El estado indica la etapa en curso, con porcentaje y saldo por componentes de VBA o libros leídos cuando se conoce el total. Durante el inventario de un libro se identifica la hoja o el gráfico en curso. La apertura en Excel y el envío a GitHub muestran su etapa, ya que esas operaciones pueden tardar sin informar su avance interno.
+
+
 ## Novedades de la 0.5
 
 - **Importar historial** reúne revisiones de una herramienta. Propone el orden por sufijo y permite corregirlo antes de confirmar. Cada revisión recibe una etiqueta en el repositorio privado del proyecto.

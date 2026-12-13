@@ -1,4 +1,4 @@
-# Del Río VBA Sync | 0.5 | 12-12-2026 | OpenAI ChatGPT
+# Del Río VBA Sync | 0.5.1 | 13-12-2026 | OpenAI ChatGPT
 import vault, inventory, history, tracing
 import backup
 import audit
@@ -94,46 +94,93 @@ def publish(p,c,h,hc):
 
 class Manager:
     def __init__(self,root):
-        root.title('Del Río VBA Sync  ·  0.5')
+        root.title('Del Río VBA Sync  ·  0.5.1')
         root.geometry('980x650')
         root.configure(bg='#102840')
         ico=Path(__file__).with_name('sync.ico')
         if ico.exists():
             root.iconbitmap(str(ico))
         tk.Label(root,text='Del Río   /   VBA Sync',font=('Segoe UI',21,'bold'),fg='#66ead2',bg='#102840').pack(anchor='w',padx=24,pady=16)
-        row=ttk.Frame(root,padding=10)
-        row.pack(fill='x',padx=20)
-        self.s=tk.StringVar(value='_Prueba_01')
-        ttk.Label(row,text='Sufijo').pack(side='left')
-        ttk.Entry(row,textvariable=self.s,width=18).pack(side='left',padx=6)
-        for label,fn in [('1  Exportar',self.export),('Carpeta',self.folder),('2  Comparar',self.diff),('3  Crear prueba',self.build),('4  Publicar',self.release)]:
-            ttk.Button(row,text=label,command=lambda f=fn:self.run(f)).pack(side='left',padx=3)
-        extra=ttk.Frame(root,padding=8)
-        extra.pack(fill='x',padx=20)
-        for label,fn in [('Respaldar ambos',self.backupBoth),('Mapa y auditoría',self.mapView),('Notas a Obsidian',self.vault),('GitHub privado',self.github)]:
-            ttk.Button(extra,text=label,command=lambda f=fn:self.run(f)).pack(side='left',padx=4)
-        ttk.Button(extra,text='Configurar bóveda',command=lambda:self.run(self.configureVault)).pack(side='left')
-        ttk.Button(extra,text='Guía rápida',command=lambda:os.startfile(str(Path(__file__).with_name('Guia.md')))).pack(side='right')
-        bar=ttk.Frame(root,padding=6)
-        bar.pack(fill='x',padx=20)
-        for label,fn in [('Importar historial',self.historical),('Inventario',self.inventoryView),('Iniciar diagnóstico',self.traceStart),('Finalizar diagnóstico',self.traceEnd)]:
-            ttk.Button(bar,text=label,command=lambda f=fn:self.run(f)).pack(side='left',padx=5)
+        self.root = root
+        self.s = tk.StringVar(value='_Prueba_01')
+        tabs = ttk.Notebook(root)
+        tabs.pack(fill='x', padx=20)
+        groups = (
+            ('1. Exportar y revisar', (
+                ('Exportar', self.export, 'Extrae el código y el inventario de un libro XLSM cerrado.'),
+                ('Carpeta', self.folder, 'Abre los archivos de la última exportación.'),
+                ('Inventario', self.inventoryView, 'Consulta fórmulas, controles y gráficos.'),
+                ('Mapa y auditoría', self.mapView, 'Explora llamadas, eventos y dependencias posibles.'),
+                ('Iniciar diagnóstico', self.traceStart, 'Crea una copia para registrar la ejecución en Excel.'),
+                ('Finalizar diagnóstico', self.traceEnd, 'Genera el informe Markdown y el mapa de ejecución.'),
+                ('Guía rápida', self.guide, 'Abre las instrucciones de uso.'),
+            )),
+            ('2. Aplicar cambios', (
+                ('Comparar', self.diff, 'Muestra qué código cambió desde la exportación.'),
+                ('Crear prueba', self.build, 'Aplica el código editado a una copia con el sufijo indicado.'),
+                ('Publicar', self.release, 'Sustituye el libro seleccionado tras confirmar y guardar un respaldo.'),
+            )),
+            ('3. Respaldar en Obsidian y GitHub', (
+                ('Configurar bóveda', self.configureVault, 'Elige la bóveda y los nombres de sus carpetas.'),
+                ('Notas a Obsidian', self.vault, 'Actualiza las fichas y el inventario del libro exportado.'),
+                ('GitHub privado', self.github, 'Envía el código a una rama nueva de un repositorio privado.'),
+                ('Respaldar ambos', self.backupBoth, 'Actualiza Obsidian y el repositorio privado del proyecto.'),
+                ('Importar historial', self.historical, 'Carga varias revisiones de una herramienta y crea sus etiquetas.'),
+            )),
+        )
+        for title, actions in groups:
+            tab = ttk.Frame(tabs, padding=8)
+            tabs.add(tab, text=title)
+            for row, (label, action, description) in enumerate(actions):
+                ttk.Button(tab, text=label, width=24,
+                           command=lambda f=action: self.run(f)).grid(row=row, column=0, sticky='w', pady=2)
+                ttk.Label(tab, text=description, wraplength=600).grid(row=row, column=1, sticky='w', padx=12)
+            if actions[0][1] == self.diff:
+                ttk.Label(tab, text='Sufijo de la copia').grid(row=len(actions), column=0, sticky='w')
+                ttk.Entry(tab, textvariable=self.s, width=20).grid(row=len(actions), column=1, sticky='w', padx=12)
+        self.status = tk.StringVar(value='Listo')
+        status = ttk.Frame(root, padding=8)
+        status.pack(fill='x', padx=20)
+        ttk.Label(status, textvariable=self.status, wraplength=850).pack(anchor='w')
+        self.bar = ttk.Progressbar(status, maximum=100)
+        self.bar.pack(fill='x', pady=(4, 0))
         from tkinter.scrolledtext import ScrolledText
         self.out=ScrolledText(root,font=('Consolas',10),wrap='word',padx=14,pady=14)
         self.out.pack(fill='both',expand=True,padx=20,pady=18)
-        self.root=root
         self.p=None
         self.log('Selecciona un .xlsm local de confianza y cerrado. Mantén abierta esta ventana durante el ciclo de trabajo.\nEdita únicamente Codigo. Prueba la copia y ciérrala sin guardar antes de publicar.')
     def log(self,msg):
         self.out.insert('end',str(msg)+'\n\n')
         self.out.see('end')
-    def run(self,f):
+    def guide(self):
+        os.startfile(str(Path(__file__).with_name('Guia.md')))
+
+    def progress(self, message, done=None, total=None):
+        if not total:
+            self.bar.configure(value=0)
+        else:
+            percent = min(100, int(100 * done / total))
+            self.bar.configure(value=percent)
+            message = f'{message} · {percent}% · Falta {100-percent}%'
+        self.status.set(message)
+        self.root.update_idletasks()
+
+    def run(self, f):
+        self.bar.configure(value=0)
+        self.progress('Preparando operación…')
         try:
-            require(self.p or f in (self.export,self.configureVault,self.historical),'Primero exporta un libro.')
-            require(not getattr(self,'traceFile',None) or f not in (self.export,self.traceStart,self.release),'Finaliza el diagnóstico actual antes de cambiar de libro.')
+            require(self.p or f in (self.export, self.configureVault, self.historical, self.guide),
+                    'Primero exporta un libro.')
+            require(not getattr(self,'traceFile',None) or f not in (self.export,self.traceStart,self.release),
+                    'Finaliza el diagnóstico actual antes de cambiar de libro.')
             f()
-        except Exception as e:
-            messagebox.showerror('Operación detenida',str(e))
+            if self.status.get() == 'Preparando operación…':
+                self.progress('Listo')
+        except Exception as exc:
+            self.progress('Operación detenida')
+            self.log(str(exc))
+            messagebox.showerror('Operación detenida', str(exc))
+
     def inventoryView(self):
         os.startfile(str(self.src.parent/'Inventario'))
 
@@ -226,7 +273,9 @@ class Manager:
         folder=paths[0].parent/('Historico_'+stamp())
         folder.mkdir()
         self.log(folder)
-        for rev,p in accepted:
+        total = len(accepted)
+        for completed, (rev, p) in enumerate(accepted):
+            self.progress(f'Abriendo {p.name} · {completed+1}/{total} · Preparación local', completed, total)
             closed(p)
             self.log('Leyendo '+p.name)
             self.root.update_idletasks()
@@ -234,25 +283,34 @@ class Manager:
             with excel(p) as book:
                 data=snapshot(book)
                 types={k:v.Type for k,v in components(book).items()}
-                info=inventory.capture(book,data,out)
+                info=inventory.capture(book, data, out,
+                    lambda step: self.progress(f'{completed+1}/{total} · {p.name} · {step}', completed, total))
             require(any(x.strip() for x in data.values()),'Sin VBA: '+p.name)
             signatures=history.signatures(data,info)
             records[rev]=history.changes(previous,signatures)
             previous=signatures
             batch.append((rev,history.files(data,out)))
+        self.progress('Libros leídos. Generando mapa y preparando Obsidian…')
         inventory.flow(data,info,out)
         structured=vault.prepare(cfg,name,data,types)
         summary,save=structured
         dest=root/name/cfg['folders'][9]/'Importaciones'
         def persist(repo):
+            self.progress('GitHub procesado. Actualizando Obsidian…')
             recordsMd={name+'--Rev-'+r+'.md':(f'# {name} · {r}\n\n[GitHub](https://github.com/{repo}/tree/vba-rev-{r})\n\n'+v).encode() for r,v in records.items()}
             changes,_=backup.plan(dest,recordsMd,repo)
             backup.apply(dest,changes)
             save()
             self.saveInventory(cfg,name,out)
         def confirm(msg):
-            return messagebox.askyesno('Importar historial',f'{len(batch)} versiones. Vigente en Obsidian: {rev}. Revisa los inventarios locales en {folder}.\n'+msg,default='no')
+            approved = messagebox.askyesno('Importar historial',f'{len(batch)} versiones. Vigente en Obsidian: {rev}. Revisa los inventarios locales en {folder}.\n'+msg,default='no')
+            self.progress('Guardando historial en GitHub…' if approved else 'Envío cancelado. Inventarios conservados.')
+            return approved
+        self.progress('Comprobando cuenta y repositorio GitHub…')
         backup.sync(data,root,name,confirm,self.log,(summary,persist),batch=batch)
+
+        if not self.status.get().startswith('Envío cancelado'):
+            self.progress('Historial guardado en GitHub y Obsidian', 1, 1)
 
     def saveInventory(self,cfg,name,out):
         folder=vault.validate(cfg)/cfg['folders'][0]/name/'Inventario'
@@ -267,6 +325,7 @@ class Manager:
         p=Path(name).resolve()
         closed(p)
         require(p.suffix.lower()=='.xlsm','Solo XLSM.')
+        self.progress(f'Verificando archivo · {p.name}')
         h=digest(p)
         d=p.parent/(p.stem+'_VBA_'+stamp())
         src=d/'Codigo'
@@ -274,14 +333,20 @@ class Manager:
         raw=d/'Originales'
         raw.mkdir()
         types={}
+        self.progress(f'Abriendo Excel · {p.name}')
         with excel(p) as book:
-            base=snapshot(book)
-            for k,v in components(book).items():
+            parts = components(book)
+            base = {}
+            for completed, (k, v) in enumerate(parts.items()):
+                self.progress(f'Exportando VBA · {k} · {completed+1}/{len(parts)}', completed, len(parts))
+                base[k] = readCode(v)
                 types[k]=v.Type
                 ext={1:'.bas',2:'.cls',3:'.frm',100:'.cls'}[v.Type]
                 v.Export(str(raw/(k+ext)))
                 (src/(k+'.vba')).write_text(base[k],encoding='utf8')
-            info=inventory.capture(book,base,d/'Inventario')
+            self.progress('VBA exportado. Iniciando inventario…')
+            info=inventory.capture(book,base,d/'Inventario', self.progress)
+        self.progress('Generando mapa e índice de rutinas…')
         inventory.flow(base,info,d/'Inventario')
         self.info=info
         self.log(f"Inventario: {len(info['graficos'])} gráficos, {len(info['formulas'])} fórmulas, {len(info['avisos'])} avisos.")
@@ -290,6 +355,7 @@ class Manager:
         self.types=types
         self.p,self.h,self.src,self.base,self.c=p,h,src,base,None
         self.log(f'{p}\n{len(base)} componentes exportados en {d}')
+        self.progress('Exportación completa', 1, 1)
         self.folder()
     def folder(self):
         os.startfile(self.src.parent)
@@ -322,7 +388,9 @@ class Manager:
         require(digest(self.p)==self.h,'El libro cambió. Exporta de nuevo.')
         def approve(message):
             if not messagebox.askyesno('Respaldar el código del libro exportado',message,default='no'):
+                self.progress('Respaldo cancelado')
                 return False
+            self.progress('Guardando respaldo…')
             settings.update({key:name,'folder':str(path)})
             prefs.write_text(json.dumps(settings),encoding='utf8')
             return True
@@ -331,8 +399,10 @@ class Manager:
         summary,baseWrite=structured
         out=self.src.parent/'Inventario'
         def writeAll():
+            self.progress('Actualizando las notas y el inventario en Obsidian…')
             baseWrite()
             self.saveInventory(cfg,name,out)
+            self.progress('Respaldo completado', 1, 1)
         structured=(summary+' · incluye inventario, fórmulas, controles y gráficos',writeAll)
         if localOnly:
             summary,write=structured
@@ -344,11 +414,13 @@ class Manager:
 
     def mapView(self):
         import webbrowser
+        self.progress('Analizando llamadas y dependencias…')
         data,_=self.diff()
         out=self.src.parent/('Mapa_'+stamp())
         total,count=audit.report(data,out)
         self.log(f'{total} rutinas · {count} avisos. {out}')
         inventory.flow(data,self.info,out)
+        self.progress('Mapa generado', 1, 1)
         webbrowser.open((out/'Flujo.html').as_uri())
         self.log('Mapa de rutinas y contexto para IA: '+str(out/'Mapa.html'))
 
@@ -379,17 +451,20 @@ class Manager:
             with excel(tmp,True) as book:
                 require(snapshot(book)==self.base,'El código de origen cambió.')
                 parts=components(book)
-                for k in changes:
+                for completed, k in enumerate(sorted(changes)):
+                    self.progress(f'Aplicando VBA · {k}', completed, len(changes))
                     m=parts[k].CodeModule
                     require(data[k].strip() and not re.search(r'(?im)^\s*attribute\s+',data[k]),'Código vacío o atributos en '+k)
                     if m.CountOfLines:
                         m.DeleteLines(1,m.CountOfLines)
                     m.AddFromString(data[k].replace('\n','\r\n'))
+                self.progress('Guardando y verificando la copia en Excel…')
                 book.Save()
             with excel(tmp) as book:
                 require(snapshot(book)==data,'Excel alteró el texto VBA. No se publica la prueba.')
             copyNew(tmp,c)
         self.c,self.hc,self.test=c,digest(c),data
+        self.progress('Copia de prueba verificada', 1, 1)
         self.log(f'Prueba creada en {c}\nCompila el proyecto y ensaya en Excel. Cierra sin guardar.')
         index(data,self.src.parent/('NotasPrueba_'+stamp()))
         os.startfile(str(p.parent))

@@ -59,7 +59,9 @@ def chartInfo(chart,holder,sheet,name,out,warnings):
         warnings.append(label+' · PNG no disponible: '+str(e))
     return result
 
-def capture(book,data,out):
+def capture(book,data,out,progress=None):
+    progress = progress or (lambda message: None)
+    progress('Inventariando formularios VBA…')
     out.mkdir()
     info={k:{} for k in ['formulas','controles','graficos','formularios','validaciones','hojas']}
     warnings=info['avisos']=[]
@@ -68,6 +70,7 @@ def capture(book,data,out):
             info['formularios'][comp.Name]=list(controlTree(get(lambda:comp.Designer),comp.Name,warnings))
     for ws in book.Worksheets:
         sheet=ws.Name
+        progress(f'Inventariando fórmulas y controles de {sheet}…')
         info['hojas'][sheet]=ws.CodeName
         # SpecialCells lanza una excepción también cuando no hay coincidencias.
         for kind in (-4123,-4174):
@@ -78,10 +81,13 @@ def capture(book,data,out):
                 if kind==-4174:
                     info['validaciones'][sheet+'!'+area.Address]=props(area.Validation,'Type Formula1 Formula2 InCellDropdown')
                     continue
-                for cell in area.Cells:
+                for position, cell in enumerate(area.Cells, 1):
+                    if position % 250 == 0:
+                        progress(f'Leyendo fórmulas de {sheet} · {len(info["formulas"])} registradas')
                     address=sheet+'!'+cell.Address.replace('$','')
                     info['formulas'][address]=str(get(lambda:cell.Formula2,cell.Formula))
         for obj in items(lambda:ws.ChartObjects(),warnings,sheet):
+            progress(f'Exportando gráfico · {sheet} / {obj.Name}')
             info['graficos'][sheet+' / '+obj.Name]=chartInfo(obj.Chart,obj,sheet,obj.Name,out,warnings)
         for sh in items(lambda:ws.Shapes,warnings,sheet):
             action=get(lambda:sh.OnAction,'')
@@ -97,6 +103,7 @@ def capture(book,data,out):
             info['controles'][sheet+' / '+sh.Name]=ctl
     for chart in book.Charts:
         info['graficos'][chart.Name]=chartInfo(chart,chart,chart.Name,chart.Name,out,warnings)
+    progress('Escribiendo informe de inventario…')
     render(info,data,out)
     return info
 
