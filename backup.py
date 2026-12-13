@@ -38,7 +38,7 @@ def plan(folder,files,repo):
     retired=[]
     hashes={}
     for key in sorted(set(files)|set(old)):
-        if not re.fullmatch(r'[\w .-]+\.(?:md|vba)',key) or key.startswith('.'):
+        if not re.fullmatch(r'[\w .-]+\.(?:md|vba|png|svg|json)',key) or key.startswith('.'):
             raise ValueError('Nombre no válido: '+key)
         path=folder/key
         if path.is_symlink():
@@ -74,7 +74,7 @@ def run(*args,cwd=None,missing=False):
         raise ValueError(result.stderr or 'Comprueba Git, gh y la cuenta activa.')
     return result.stdout.strip()
 
-def sync(data,root,name,confirm,log,structured=None):
+def sync(data,root,name,confirm,log,structured=None,extra=None,batch=None):
     if slug(name)!=name or not name or re.fullmatch('(?i)con|prn|aux|nul|com[0-9]|lpt[0-9]',name):
         raise ValueError('Nombre de proyecto inválido. Usa letras ASCII, números, guiones y guion bajo.')
     if not data or not any(c.strip() for c in data.values()):
@@ -97,7 +97,7 @@ def sync(data,root,name,confirm,log,structured=None):
         dest=root.resolve()/name/'VBA-Sync'
         md=notes(data,name,repo)
         local,retired=plan(dest,md,repo)
-    if not confirm(f"Cuenta: {user}\nGitHub: {'Actualizar' if meta else 'Crear privado'} {repo}\nObsidian: {dest}\n{len(data)} módulos completos. Se conservan notas retiradas.\n¿Respaldar? Revisa primero si el código contiene secretos."):
+    if not confirm(f"Cuenta: {user}\nGitHub: {'Actualizar' if meta else 'Crear privado'} {repo}\nObsidian: {dest}\n{len(data)} módulos completos. Se conservan notas retiradas.\n¿Respaldar? Revisa código, fórmulas, imágenes y controles por si contienen datos privados."):
         return
     if not meta:
         api('user/repos','-f','name='+name,'-F','private=true','-F','auto_init=true')
@@ -114,8 +114,16 @@ def sync(data,root,name,confirm,log,structured=None):
         if git('ls-remote','--heads','origin'):
             git('fetch','--depth=1','origin','refs/heads/'+branch)
             git('checkout','--detach','FETCH_HEAD')
+        if batch:
+            import history
+            if not check() or api('user')['login']!=user:
+                raise ValueError('Cambió la cuenta o la visibilidad.')
+            history.publish(git,wd,batch,log)
+            saveNotes(repo)
+            log('Histórico en https://github.com/'+repo+'/tree/vba-historial')
+            return
         folder=wd/'VBA-Sync'
-        changes,obsolete=plan(folder,{k+'.vba':v.encode() for k,v in data.items()},repo)
+        changes,obsolete=plan(folder,{k+'.vba':v.encode() for k,v in data.items()} | (extra or {}),repo)
         if changes:
             apply(folder,changes)
             git('add','-f','--','VBA-Sync')

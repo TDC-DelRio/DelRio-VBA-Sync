@@ -1,5 +1,13 @@
 # Del Río VBA Sync
 
+## Novedades de la 0.5
+
+- **Importar historial** reúne revisiones de una herramienta. Propone el orden por sufijo y permite corregirlo antes de confirmar. Cada revisión recibe una etiqueta en el repositorio privado del proyecto.
+- **Inventario** documenta fórmulas, controles de formularios y hojas, macros asociadas y gráficos de Excel. Incluye imágenes cuando Excel permite exportarlas.
+- **Mapa y auditoría** muestra relaciones potenciales entre controles, rutinas y celdas. **Iniciar diagnóstico** crea una copia instrumentada, con alcance general o selectivo, y **Finalizar diagnóstico** genera un informe Markdown y un mapa con las llamadas registradas.
+
+Los vínculos estáticos son aproximados. El diagnóstico puede omitir ciertos procedimientos y requiere compilar y probar la copia. Las pruebas locales usaron datos sintéticos, Git local y una API simulada. Sigue pendiente la validación con Excel y Obsidian en Windows.
+
 ## Bóveda configurable · 0.4
 
 1. Pulsa **Configurar bóveda** y selecciona la raíz que contiene .obsidian. La aplicación lista las carpetas del primer nivel y propone Proyectos y Biblioteca si reconoce una coincidencia única. Ajusta los nombres antes de guardar. El perfil activo queda en .delrio-vault.json en tu carpeta de usuario.
@@ -10,7 +18,7 @@
 La versión 0.3 y sus notas quedan intactas. Cambiar nombres de carpetas crea destinos nuevos, sin trasladar las fichas antiguas. Mantén tus notas personales fuera de las fichas generadas. Las relaciones son estimaciones por nombre. Las pruebas usaron carpetas temporales, Git local y API simulada. Pendiente validar Excel COM, la interfaz de escritorio y la visualización en Obsidian en Windows.
 
 
-**Versión piloto 0.4 · Windows · Excel de escritorio · Python**
+**Versión piloto 0.5 · Windows · Excel de escritorio · Python**
 
 Del Río VBA Sync permite editar y revisar las macros de un libro de Excel fuera del editor de VBA. Exporta el código a archivos de texto, muestra las diferencias y aplica los cambios en una copia del libro para que puedas probarla antes de reemplazar el original.
 ## Respaldo conjunto de código · versión 0.4

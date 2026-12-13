@@ -48,6 +48,12 @@ def test_backup():
             b.sync(data,base,'Muros',lambda m: True,print,structure)
             assert (base/'05_Proyectos'/'Muros'/'00_General'/'Muros--Indice.md').exists()
             assert head()==h
+            batch=[('01',{'M.vba':b'same','Inventario.json':b'{"formula":"=1"}'}),('02',{'M.vba':b'same','Inventario.json':b'{"formula":"=2"}'}),('03',{'M.vba':b'same','Inventario.json':b'{"formula":"=2"}'})]
+            for repeat in range(2):
+                b.sync(data,base,'Muros',lambda m:True,print,('test',lambda repo:None),batch=batch)
+                assert len(orig('git','--git-dir='+str(remote),'tag').splitlines())==3
+                assert orig('git','--git-dir='+str(remote),'rev-list','--count','vba-historial')=='3'
+                assert head()==h
             api['visibility']='public'
             try: go()
             except ValueError as e: assert 'público' in str(e)

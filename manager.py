@@ -1,5 +1,5 @@
-# Del Río VBA Sync | 0.4 | 12-12-2026 | OpenAI ChatGPT
-import vault
+# Del Río VBA Sync | 0.5 | 12-12-2026 | OpenAI ChatGPT
+import vault, inventory, history, tracing
 import backup
 import audit
 import os, re, hashlib, shutil, tempfile, difflib, json
@@ -94,7 +94,7 @@ def publish(p,c,h,hc):
 
 class Manager:
     def __init__(self,root):
-        root.title('Del Río VBA Sync  ·  0.4')
+        root.title('Del Río VBA Sync  ·  0.5')
         root.geometry('980x650')
         root.configure(bg='#102840')
         ico=Path(__file__).with_name('sync.ico')
@@ -114,6 +114,10 @@ class Manager:
             ttk.Button(extra,text=label,command=lambda f=fn:self.run(f)).pack(side='left',padx=4)
         ttk.Button(extra,text='Configurar bóveda',command=lambda:self.run(self.configureVault)).pack(side='left')
         ttk.Button(extra,text='Guía rápida',command=lambda:os.startfile(str(Path(__file__).with_name('Guia.md')))).pack(side='right')
+        bar=ttk.Frame(root,padding=6)
+        bar.pack(fill='x',padx=20)
+        for label,fn in [('Importar historial',self.historical),('Inventario',self.inventoryView),('Iniciar diagnóstico',self.traceStart),('Finalizar diagnóstico',self.traceEnd)]:
+            ttk.Button(bar,text=label,command=lambda f=fn:self.run(f)).pack(side='left',padx=5)
         from tkinter.scrolledtext import ScrolledText
         self.out=ScrolledText(root,font=('Consolas',10),wrap='word',padx=14,pady=14)
         self.out.pack(fill='both',expand=True,padx=20,pady=18)
@@ -125,10 +129,137 @@ class Manager:
         self.out.see('end')
     def run(self,f):
         try:
-            require(self.p or f in (self.export,self.configureVault),'Primero exporta un libro.')
+            require(self.p or f in (self.export,self.configureVault,self.historical),'Primero exporta un libro.')
+            require(not getattr(self,'traceFile',None) or f not in (self.export,self.traceStart,self.release),'Finaliza el diagnóstico actual antes de cambiar de libro.')
             f()
         except Exception as e:
             messagebox.showerror('Operación detenida',str(e))
+    def inventoryView(self):
+        os.startfile(str(self.src.parent/'Inventario'))
+
+    def traceStart(self):
+        from tkinter.simpledialog import askstring
+        query=askstring('Diagnóstico','Vacío para general o módulos y rutinas separados por comas')
+        if query is None:return
+        require(digest(self.p)==self.h,'Exporta otra vez el libro.')
+        edits,omitted=tracing.instructions(self.base,query)
+        require(edits and 'delriotrace' not in str(self.base).lower(),'Sin coincidencias o nombre DelRioTrace ocupado.')
+        p=target(self.p,'_Diagnostico_'+stamp())
+        copyNew(self.p,p)
+        with excel(p,True) as book:
+            parts=components(book)
+            mod=book.VBProject.VBComponents.Add(1)
+            mod.Name='modDelRioTrace'
+            mod.CodeModule.AddFromString(tracing.LOGGER.replace('\n','\r\n'))
+            for name,rows in edits.items():
+                for line,code in sorted(rows,reverse=True):
+                    parts[name].CodeModule.InsertLines(line,code)
+            book.Save()
+        self.traceFile=Path(str(p)+'.trace.tsv')
+        self.traceRoot=self.src.parent
+        self.traceCount=0
+        self.omitted=omitted
+        self.log(f'Copia de diagnóstico: {p}. Abre, compila y prueba solo la copia. Omitidas: {omitted}')
+        os.startfile(str(p.parent))
+        self.watchTrace()
+
+    def watchTrace(self):
+        if not getattr(self,'traceFile',None):return
+        try:
+            rows,_,_=tracing.read(self.traceFile)
+            if len(rows)>self.traceCount:
+                self.log('\n'.join(rows[self.traceCount:][-30:]))
+                self.traceCount=len(rows)
+        except OSError:
+            pass
+        self.timer=self.root.after(1300,self.watchTrace)
+
+    def traceEnd(self):
+        require(getattr(self,'traceFile',None),'Inicia diagnóstico primero.')
+        rows,edges,stack=tracing.read(self.traceFile)
+        require(rows,'No hay eventos registrados. Ejecuta una macro de la copia local.')
+        self.root.after_cancel(self.timer)
+        out=self.traceRoot/('Diagnostico_'+stamp())
+        out.mkdir()
+        (out/'Diagnostico.md').write_text('# Ejecución VBA\n\nOmitidas: '+str(self.omitted)+'\n\nSin salida registrada: '+str(stack)+'\n\nFecha · Timer · acción · rutina · eventos · cálculo · Err.Number\n\n```text\n'+'\n'.join(rows)+'\n```',encoding='utf8')
+        inventory.flow(self.base,self.info,out,edges)
+        self.traceFile=None
+        self.log(out)
+        os.startfile(str(out))
+
+    def historical(self):
+        from tkinter.simpledialog import askstring
+        files=filedialog.askopenfilenames(title='Revisiones de UNA herramienta',filetypes=[('Excel VBA','*.xlsm')])
+        if not files:return
+        paths=sorted([Path(x).resolve() for x in files if not Path(x).name.startswith('~$')],key=lambda p:(not history.suffix(p),history.order(history.suffix(p)),p.stat().st_mtime))
+        name=askstring('Importación histórica','Nombre estable del proyecto, por ejemplo Muros')
+        if not name:return
+        cfg=json.loads(vault.PREFS.read_text(encoding='utf8')) if vault.PREFS.exists() else self.configureVault()
+        if not cfg:return
+        root=vault.validate(cfg)/cfg['folders'][0]
+        w=tk.Toplevel(self.root)
+        w.title('Revisiones · '+name)
+        w.grab_set()
+        ttk.Label(w,text='Edita revisión y orden. El número identifica el archivo. Quita filas para excluir. La última fila será la vigente.').pack()
+        box=tk.Text(w,width=110,height=17)
+        box.pack()
+        numbers=[]
+        for i,p in enumerate(paths,1):
+            rev=history.suffix(p)
+            if rev.isdigit():numbers.append(int(rev))
+            box.insert('end',f'{rev or "?"} | {i} | {p.name} | {datetime.fromtimestamp(p.stat().st_mtime):%Y-%m-%d} | {p.stat().st_size} bytes\n')
+        gaps=[(x,y) for x,y in zip(numbers,numbers[1:]) if y>x+1]
+        ttk.Label(w,text='Posibles saltos entre revisiones: '+str(gaps)+' · Corrige los signos ?').pack()
+        accepted=[]
+        def accept():
+            try:
+                accepted.extend(history.parse(box.get('1.0','end'),paths))
+                w.destroy()
+            except Exception as e:
+                messagebox.showerror('Revisar listado',str(e),parent=w)
+        ttk.Button(w,text='Preparar importación',command=accept).pack()
+        self.root.wait_window(w)
+        if not accepted:return
+        batch=[]
+        records={}
+        previous={}
+        folder=paths[0].parent/('Historico_'+stamp())
+        folder.mkdir()
+        self.log(folder)
+        for rev,p in accepted:
+            closed(p)
+            self.log('Leyendo '+p.name)
+            self.root.update_idletasks()
+            out=folder/rev
+            with excel(p) as book:
+                data=snapshot(book)
+                types={k:v.Type for k,v in components(book).items()}
+                info=inventory.capture(book,data,out)
+            require(any(x.strip() for x in data.values()),'Sin VBA: '+p.name)
+            signatures=history.signatures(data,info)
+            records[rev]=history.changes(previous,signatures)
+            previous=signatures
+            batch.append((rev,history.files(data,out)))
+        inventory.flow(data,info,out)
+        structured=vault.prepare(cfg,name,data,types)
+        summary,save=structured
+        dest=root/name/cfg['folders'][9]/'Importaciones'
+        def persist(repo):
+            recordsMd={name+'--Rev-'+r+'.md':(f'# {name} · {r}\n\n[GitHub](https://github.com/{repo}/tree/vba-rev-{r})\n\n'+v).encode() for r,v in records.items()}
+            changes,_=backup.plan(dest,recordsMd,repo)
+            backup.apply(dest,changes)
+            save()
+            self.saveInventory(cfg,name,out)
+        def confirm(msg):
+            return messagebox.askyesno('Importar historial',f'{len(batch)} versiones. Vigente en Obsidian: {rev}. Revisa los inventarios locales en {folder}.\n'+msg,default='no')
+        backup.sync(data,root,name,confirm,self.log,(summary,persist),batch=batch)
+
+    def saveInventory(self,cfg,name,out):
+        folder=vault.validate(cfg)/cfg['folders'][0]/name/'Inventario'
+        files=history.files({},out)
+        changes,_=backup.plan(folder,files,'inventory/'+name)
+        backup.apply(folder,changes)
+
     def export(self):
         name=filedialog.askopenfilename(filetypes=[('Excel VBA','*.xlsm')])
         if not name:
@@ -150,6 +281,10 @@ class Manager:
                 ext={1:'.bas',2:'.cls',3:'.frm',100:'.cls'}[v.Type]
                 v.Export(str(raw/(k+ext)))
                 (src/(k+'.vba')).write_text(base[k],encoding='utf8')
+            info=inventory.capture(book,base,d/'Inventario')
+        inventory.flow(base,info,d/'Inventario')
+        self.info=info
+        self.log(f"Inventario: {len(info['graficos'])} gráficos, {len(info['formulas'])} fórmulas, {len(info['avisos'])} avisos.")
         (d/'Proyecto.json').write_text(json.dumps(dict(libro=p.name,sha256=h,tipos=types),indent=2),encoding='utf8')
         index(base,d/'Notas')
         self.types=types
@@ -193,13 +328,19 @@ class Manager:
             return True
         require(self.diff()[0]==self.base,'Hay código externo sin publicar. Exporta el libro aprobado antes de respaldar.')
         structured=vault.prepare(cfg,name,self.base,self.types)
+        summary,baseWrite=structured
+        out=self.src.parent/'Inventario'
+        def writeAll():
+            baseWrite()
+            self.saveInventory(cfg,name,out)
+        structured=(summary+' · incluye inventario, fórmulas, controles y gráficos',writeAll)
         if localOnly:
             summary,write=structured
             if approve('Actualizar solo Obsidian?\n'+summary):
                 write()
                 self.log(summary)
         else:
-            backup.sync(self.base,path,name,approve,self.log,structured)
+            backup.sync(self.base,path,name,approve,self.log,structured,extra=history.files({},out))
 
     def mapView(self):
         import webbrowser
@@ -207,7 +348,9 @@ class Manager:
         out=self.src.parent/('Mapa_'+stamp())
         total,count=audit.report(data,out)
         self.log(f'{total} rutinas · {count} avisos. {out}')
-        webbrowser.open((out/'Mapa.html').as_uri())
+        inventory.flow(data,self.info,out)
+        webbrowser.open((out/'Flujo.html').as_uri())
+        self.log('Mapa de rutinas y contexto para IA: '+str(out/'Mapa.html'))
 
     def vault(self):
         self.backupBoth(True)

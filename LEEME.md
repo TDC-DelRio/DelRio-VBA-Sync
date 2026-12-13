@@ -1,4 +1,12 @@
-# Del Río VBA Sync 0.4 · piloto Windows
+# Del Río VBA Sync 0.5 · piloto Windows
+
+## Novedades de la 0.5
+
+- **Importar historial** reúne revisiones de una herramienta. Propone el orden por sufijo y permite corregirlo antes de confirmar. Cada revisión recibe una etiqueta en el repositorio privado del proyecto.
+- **Inventario** documenta fórmulas, controles de formularios y hojas, macros asociadas y gráficos de Excel. Incluye imágenes cuando Excel permite exportarlas.
+- **Mapa y auditoría** muestra relaciones potenciales entre controles, rutinas y celdas. **Iniciar diagnóstico** crea una copia instrumentada, con alcance general o selectivo, y **Finalizar diagnóstico** genera un informe Markdown y un mapa con las llamadas registradas.
+
+Los vínculos estáticos son aproximados. El diagnóstico puede omitir ciertos procedimientos y requiere compilar y probar la copia. Las pruebas locales usaron datos sintéticos, Git local y una API simulada. Sigue pendiente la validación con Excel y Obsidian en Windows.
 
 ## Bóveda configurable · 0.4
 

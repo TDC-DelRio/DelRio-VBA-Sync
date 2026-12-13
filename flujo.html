@@ -1,0 +1,31 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Del Río · Flujo</title>
+<style>body{margin:0;background:#edf5f8;color:#18384c;font:15px system-ui}header{background:#102840;color:white;padding:20px}b{color:#55e4ce}main{padding:18px}input,select,button{padding:9px;border:1px solid #98b8c6;border-radius:6px;max-width:320px}button{cursor:pointer}#view{overflow:auto;height:52vh;background:white;border-radius:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#102840;color:white;padding:15px}g{cursor:pointer}#msg{margin:10px}</style>
+<header><b>DEL RÍO</b>　 VBA Sync · Flujo de trabajo</header><main>
+<input id="search" placeholder="Buscar botón, rutina, celda"> <select id="start"></select> → <input id="end" list="names" placeholder="Destino opcional"><datalist id="names"></datalist>
+<select id="mode"><option>Potencial</option><option>Real</option><option>Comparativo</option></select>
+<label>Niveles <input id="levels" type="number" value="5" min="1" max="30" style="width:48px"></label>
+<button id="go">Ver</button> <button id="plus">+</button> <button id="minus">−</button>
+<div id="msg"></div><div id="view"></div><pre id="code">Clic para ver detalles. Doble clic para explorar desde ese punto.</pre></main>
+<script>
+const d=/*DATA*/, $=id=>document.getElementById(id),keys=Object.keys(d.nodes),ns='http://www.w3.org/2000/svg';
+let zoom=1;
+function options(){const q=$('search').value.toLowerCase();$('start').replaceChildren();for(const k of keys.filter(k=>k.toLowerCase().includes(q)).slice(0,800))$('start').add(new Option(k,k))}
+for(const k of keys.slice(0,5000))$('names').append(new Option(k,k));
+function draw(){
+const a=$('start').value,b=$('end').value,m=$('mode').selectedIndex,view=$('view');view.replaceChildren();
+const actual=new Set(d.trace.map(x=>JSON.stringify(x))),edges=m===1?d.trace:m===2?[...d.edges,...d.trace]:d.edges;
+const adj=new Map();for(const [x,y] of edges){if(!adj.has(x))adj.set(x,new Set());adj.get(x).add(y)}
+const pos=new Map(),prev=new Map(),queue=[[a,0]],depth=Math.min(30,+$('levels').value||5);
+while(queue.length&&pos.size<500){const [k,i]=queue.shift();if(pos.has(k)||!d.nodes[k])continue;pos.set(k,i);if(i<depth)for(const y of adj.get(k)||[]){if(!prev.has(y)&&y!==a)prev.set(y,k);queue.push([y,i+1])}}
+if(b){if(!pos.has(b)){$('msg').textContent='Sin ruta dentro del límite. Revisa destino y niveles.';return}let z=b;const path=new Set();while(z){path.add(z);z=prev.get(z)}for(const k of pos.keys())if(!path.has(k))pos.delete(k)}
+const counts={},xy=new Map();let w=300,h=90;
+for(const [k,i] of pos){const x=20+310*i,y=20+85*(counts[i]||0);counts[i]=(counts[i]||0)+1;xy.set(k,[x,y]);w=Math.max(w,x+295);h=Math.max(h,y+90)}
+function add(par,t,attrs={},label=''){const e=document.createElementNS(ns,t);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);e.textContent=label;par.append(e);return e}
+const svg=add(view,'svg',{width:w*zoom,height:h*zoom,viewBox:'0 0 '+w+' '+h});
+const marker=add(add(svg,'defs'),'marker',{id:'arrow',markerWidth:8,markerHeight:8,refX:7,refY:3,orient:'auto'});add(marker,'path',{d:'M0 0 L7 3 L0 6Z',fill:'#375a6b'});
+for(const [x,ys] of adj)for(const y of ys){if(!xy.has(x)||!xy.has(y))continue;const [p,q]=xy.get(x),[r,s]=xy.get(y);let real=m&&actual.has(JSON.stringify([x,y]));add(svg,'path',{d:'M'+(p+263)+' '+(q+28)+' C'+(p+320)+' '+(q+28)+' '+(r-55)+' '+(s+28)+' '+r+' '+(s+28),fill:'none',stroke:real?'#df5517':'#658ca0','stroke-width':real?4:1.6,'marker-end':'url(#arrow)'})}
+for(const [k,[x,y]] of xy){const g=add(svg,'g'),n=d.nodes[k];add(g,'rect',{x,y,width:263,height:58,rx:9,fill:({VBA:'#144575',Control:'#007966','Fórmula':'#70449c',Celda:'#875303','Gráfico':'#95314e'})[n.kind]});add(g,'title',{},k);add(g,'text',{x:x+9,y:y+18,fill:'white','font-size':12},n.kind);add(g,'text',{x:x+9,y:y+42,fill:'white','font-size':13},k.length>32?k.slice(0,30)+'…':k);g.onclick=()=>$('code').textContent=k+'\n'+n.detail;g.ondblclick=()=>{$('search').value=k;options();$('start').value=k;$('end').value='';draw()}}
+$('msg').textContent=pos.size+' nodos · Máximo 500. '+(m?'Naranja: llamadas observadas. '+(!d.trace.length?'Sin llamadas anidadas registradas.':''):'Relaciones estimadas. ? indica hoja desconocida.')
+}
+$('search').oninput=options;$('go').onclick=draw;$('plus').onclick=()=>{zoom=Math.min(3,zoom*1.2);draw()};$('minus').onclick=()=>{zoom=Math.max(.3,zoom/1.2);draw()};options();draw()
+</script></html>
